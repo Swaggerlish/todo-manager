@@ -1,0 +1,125 @@
+@layer bootstrap, base, components, utilities;
+
+@import 'bootstrap/dist/css/bootstrap.min.css' layer(bootstrap);
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  [data-bs-theme='light'] {
+    --bs-body-bg: #f8faf8;
+    --bs-body-color: #191c1b;
+    --bs-border-color: #c0c9bf;
+    --bs-primary: #004526;
+  }
+
+  [data-bs-theme='dark'] {
+    --bs-body-bg: #191c1b;
+    --bs-body-color: #f8faf8;
+    --bs-border-color: #404942;
+    --bs-primary: #92d5a8;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  html {
+    font-family: 'Instrument Sans', sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  p {
+    line-height: 1.68;
+    letter-spacing: 0.005em;
+    text-wrap: pretty;
+  }
+
+  .light-ambient-bg {
+    background-image: radial-gradient(
+      ellipse 80% 45% at 50% -10%,
+      rgba(0, 69, 38, 0.055),
+      transparent 70%
+    );
+  }
+
+  .dark .light-ambient-bg {
+    background-image: radial-gradient(
+      ellipse 80% 45% at 50% -10%,
+      rgba(146, 213, 168, 0.06),
+      transparent 70%
+    );
+  }
+
+  .card-elevated {
+    box-shadow:
+      0 1px 2px rgba(25, 28, 27, 0.04),
+      0 8px 24px rgba(0, 69, 38, 0.035);
+  }
+
+  .dark .card-elevated {
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.25),
+      0 8px 24px rgba(0, 0, 0, 0.2);
+  }
+
+  a {
+    text-decoration: none;
+    color: inherit;
+  }
+}
+
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  user-select: none;
+}
+
+/* Stitch-styled Bootstrap Modal & Offcanvas surfaces */
+.stitch-modal .modal-content {
+  border-radius: 16px;
+  border: 1px solid #c0c9bf;
+  background-color: #ffffff;
+  color: #191c1b;
+  overflow: hidden;
+}
+
+.dark .stitch-modal .modal-content {
+  border-color: #404942;
+  background-color: #202422;
+  color: #f8faf8;
+}
+
+.stitch-modal.modal-backdrop.show,
+.modal-backdrop.show {
+  background-color: rgba(25, 28, 27, 0.45);
+  opacity: 1;
+}
+
+.stitch-offcanvas.offcanvas {
+  width: 280px !important;
+  max-width: 85vw !important;
+  background-color: #f2f4f2;
+  color: #191c1b;
+  border-right: 1px solid #c0c9bf;
+}
+
+.dark .stitch-offcanvas.offcanvas {
+  background-color: #191c1b;
+  color: #f8faf8;
+  border-right-color: #404942;
+}
