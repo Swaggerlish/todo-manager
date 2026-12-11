@@ -12,7 +12,7 @@ lists and items.
 
 ## Local setup
 
-Copy `.env.example` to `backend/.env`, then set `DJANGO_SECRET_KEY` and
+Copy `backend/.env.example` to `backend/.env`, then set `DJANGO_SECRET_KEY` and
 `DATABASE_URL`. Neon connection strings should include `sslmode=require`.
 Keep `.env` files and all provider credentials out of source control.
 
