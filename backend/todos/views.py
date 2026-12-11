@@ -1,4 +1,4 @@
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import mixins, viewsets
 from rest_framework.permissions import IsAuthenticated
@@ -49,4 +49,8 @@ class TodoItemViewSet(
             pk=self.kwargs['list_pk'],
             user=self.request.user,
         )
-        serializer.save(todo_list=todo_list)
+        last_position = todo_list.items.aggregate(last=Max('position'))['last']
+        serializer.save(
+            todo_list=todo_list,
+            position=(last_position + 1) if last_position is not None else 0,
+        )

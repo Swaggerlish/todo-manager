@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import ToastFeedback from '../components/common/ToastFeedback';
 import Footer from '../components/common/Footer';
 import DeleteListModal from '../components/modals/DeleteListModal';
-import ShareListModal from '../components/modals/ShareListModal';
 import AddItemForm from '../components/workspace/AddItemForm';
 import FilterBar from '../components/workspace/FilterBar';
 import ListHeader from '../components/workspace/ListHeader';
@@ -32,29 +31,34 @@ export default function WorkspacePage() {
     deleteItem,
     clearCompleted,
     reorderOpenItems,
-    inviteCollaborator,
-    updateCollaboratorRole,
-    removeCollaborator,
+    reloadLists,
+    isLoading,
+    loadError,
     toastMessage,
     dismissToast,
   } = useLists();
 
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [showShareModal, setShowShareModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [emptyListName, setEmptyListName] = useState('');
 
   const handleSignOut = async () => {
-    await signOut();
-    navigate('/auth?mode=signin', { replace: true });
+    try {
+      await signOut();
+    } catch (error) {
+      window.alert(`You were signed out locally, but the server could not revoke the token: ${error.message}`);
+    } finally {
+      navigate('/auth?mode=signin', { replace: true });
+    }
   };
 
   const handleCreateFirstList = async (e) => {
     e.preventDefault();
     const trimmed = emptyListName.trim();
     if (!trimmed) return;
-    await createList(trimmed);
+    const created = await createList(trimmed);
+    if (created === false) return;
     setEmptyListName('');
   };
 
@@ -63,7 +67,8 @@ export default function WorkspacePage() {
 
   const handleConfirmDeleteList = async () => {
     if (!activeList) return;
-    await deleteList(activeList.id);
+    const deleted = await deleteList(activeList.id);
+    if (!deleted) return;
     setShowDeleteModal(false);
   };
 
@@ -114,7 +119,27 @@ export default function WorkspacePage() {
 
         {/* Main Task Canvas (Full-Width Stretch) */}
         <main className="w-full p-4 sm:p-6 lg:p-8 xl:px-12 min-w-0 flex flex-col justify-between gap-gutter-xl min-h-[calc(100dvh-61px)] md:min-h-dvh">
-          {!activeList ? (
+          {isLoading ? (
+            <p className="mx-auto my-gutter-xl font-body text-body-md text-on-surface-variant dark:text-outline-variant">
+              Loading your synced lists...
+            </p>
+          ) : loadError ? (
+            <section
+              role="alert"
+              className="max-w-lg mx-auto my-gutter-xl rounded-lg border border-error/40 bg-error-container/40 p-gutter-xl text-center"
+            >
+              <p className="font-body text-body-md text-on-surface dark:text-surface">
+                Could not load your lists: {loadError}
+              </p>
+              <button
+                type="button"
+                onClick={reloadLists}
+                className="mt-gutter-md rounded-full bg-primary text-on-primary px-gutter-lg py-gutter-sm font-label text-label-lg"
+              >
+                Try again
+              </button>
+            </section>
+          ) : !activeList ? (
             <div className="max-w-lg mx-auto my-gutter-xl rounded-lg bg-surface-container-lowest dark:bg-[#202422] border border-outline-variant dark:border-on-surface-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
               <div className="w-12 h-12 rounded-full bg-surface-variant dark:bg-primary-container/40 text-primary dark:text-on-primary-container flex items-center justify-center">
                 <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
@@ -125,7 +150,7 @@ export default function WorkspacePage() {
                 No lists yet
               </h1>
               <p className="font-body text-body-md text-on-surface-variant dark:text-outline-variant">
-                Create your first list to start organizing tasks, due dates, and shared checklists.
+                Create your first list to start organizing tasks and due dates.
               </p>
               <form
                 onSubmit={handleCreateFirstList}
@@ -153,7 +178,6 @@ export default function WorkspacePage() {
                 list={activeList}
                 openCount={openItems.length}
                 onRenameList={renameList}
-                onOpenShare={() => setShowShareModal(true)}
                 onOpenDelete={() => setShowDeleteModal(true)}
               />
 
@@ -204,15 +228,6 @@ export default function WorkspacePage() {
         list={activeList}
         onCancel={() => setShowDeleteModal(false)}
         onConfirm={handleConfirmDeleteList}
-      />
-
-      <ShareListModal
-        show={showShareModal}
-        list={activeList}
-        onClose={() => setShowShareModal(false)}
-        onInvite={inviteCollaborator}
-        onChangeRole={updateCollaboratorRole}
-        onRemove={removeCollaborator}
       />
 
       {/* Feedback Toast */}

@@ -63,7 +63,8 @@ export default function TaskItemRow({ item, isDone, onToggle, onEdit, onDelete }
     e.preventDefault();
     const trimmed = draftText.trim();
     if (!trimmed) return;
-    await onEdit(item.id, { text: trimmed, due: draftDue });
+    const saved = await onEdit(item.id, { text: trimmed, due: draftDue });
+    if (saved === false) return;
     setIsEditing(false);
   };
 

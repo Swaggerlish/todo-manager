@@ -3,6 +3,7 @@ import ToastContainer from 'react-bootstrap/ToastContainer';
 
 export default function ToastFeedback({ toast, onClose }) {
   if (!toast) return null;
+  const isError = toast.variant === 'error';
 
   return (
     <ToastContainer
@@ -12,6 +13,7 @@ export default function ToastFeedback({ toast, onClose }) {
       <Toast
         show
         onClose={onClose}
+        role={isError ? 'alert' : 'status'}
         delay={2600}
         autohide
         className="rounded-md border border-outline-variant dark:border-on-surface-variant bg-surface-container-lowest dark:bg-[#202422] text-on-surface dark:text-surface shadow-lg"
@@ -19,10 +21,12 @@ export default function ToastFeedback({ toast, onClose }) {
         <Toast.Body className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm font-label text-label-lg">
           <span className="flex items-center gap-gutter-sm">
             <span
-              className="material-symbols-outlined text-[18px] text-primary dark:text-on-primary-container"
+              className={`material-symbols-outlined text-[18px] ${
+                isError ? 'text-error' : 'text-primary dark:text-on-primary-container'
+              }`}
               aria-hidden="true"
             >
-              check_circle
+              {isError ? 'error' : 'check_circle'}
             </span>
             <span>{toast.text}</span>
           </span>

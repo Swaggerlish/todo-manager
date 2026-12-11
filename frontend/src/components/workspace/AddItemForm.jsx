@@ -8,7 +8,8 @@ export default function AddItemForm({ onAddItem }) {
     e.preventDefault();
     const trimmed = text.trim();
     if (!trimmed) return;
-    await onAddItem({ text: trimmed, due });
+    const saved = await onAddItem({ text: trimmed, due });
+    if (saved === false) return;
     setText('');
     setDue('');
   };

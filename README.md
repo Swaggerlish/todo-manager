@@ -1,64 +1,22 @@
-# Todo Manager
-
-A responsive, authenticated to-do list web application with multi-list organization, due dates, drag-and-drop task ordering, filtering, list sharing, and dark mode.
-
-## What Was Built (Frontend)
-- **Landing Page (`/`)**: Full-width responsive overview with an interactive, animated **Sprint 1 Launch** task preview, cross-device showcase section, and light/dark mode toggle.
-- **Authentication (`/auth`)**: Sign up and sign in with email or username and password, session persistence across refreshes, route guards redirecting signed-out visitors away from `/workspace`, and inline validation errors for empty fields, wrong credentials, and duplicate accounts.
-- **Workspace (`/workspace`)**:
-  - Full-width task canvas paired with a persistent desktop sidebar and a Bootstrap `Offcanvas` drawer on mobile.
-  - Create, inline-rename, and delete lists (with a Bootstrap confirmation modal showing open/completed item counts).
-  - Add, inline-edit, toggle done/open, delete, and reorder tasks via touch/mouse/keyboard drag-and-drop (`@dnd-kit`).
-  - Due date badges (`Overdue`, `Due today`, upcoming dates), `All` / `Open` / `Done` filters, `Clear completed`, and collaborator sharing modal (`Can edit` / `Can view`).
-  - Accessible keyboard navigation and synchronized Tailwind + Bootstrap dark mode.
-
-## Tech Stack
-- **Frontend**: React JS (Vite), React Router DOM, Tailwind CSS, Bootstrap & React Bootstrap, `@dnd-kit`
-- **Backend**: Pending integration in `backend/` (frontend services in `frontend/src/services/` currently use `localStorage` persistence for standalone preview).
-
-## Run Locally
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Open `http://localhost:5173` in your browser.
-
-To create a production build:
-```bash
-cd frontend
-npm run build
-```
-
-## Test Account
-Use the pre-seeded test account on `/auth` (Sign in):
-- **Email**: `sami@university.edu`
-- **Password**: `password123`
-
-It includes pre-populated lists (`Sprint 1 Launch`, `Weekend Errands`, `Reading List`) with a mix of open, overdue, due-today, and completed items.
-
-## Known Issues / Current Scope
-- **Frontend-only phase**: Server-side authentication, database persistence, OAuth providers, and email password reset are not yet connected (`backend/` is pending implementation). Lists and sessions currently persist in browser `localStorage`.
-
 # To-Do Manager
 
-A to-do list application with a Django REST Framework API, JWT authentication,
-and PostgreSQL storage. The frontend folder is currently a placeholder.
+A responsive to-do application with a React frontend, Django REST API, JWT
+authentication, and PostgreSQL storage. Each account can only access its own
+lists and items.
 
-## Backend setup
+## Requirements
 
-Requirements: Python 3.12+ and a PostgreSQL database. Neon connection strings
-should include `sslmode=require`.
+- Python 3.12+
+- Node.js and npm
+- PostgreSQL (Neon is supported)
 
-From the repository root, copy `.env.example` to `backend/.env`, then set:
+## Local setup
 
-- `DJANGO_SECRET_KEY` to a long, random value.
-- `DATABASE_URL` to your PostgreSQL/Neon connection string.
-- `ALLOWED_HOSTS` to the backend hostnames, separated by commas.
-- `CORS_ALLOWED_ORIGINS` to the frontend origins, separated by commas.
-- Set `DJANGO_DEBUG=false` outside local development.
+Copy `.env.example` to `backend/.env`, then set `DJANGO_SECRET_KEY` and
+`DATABASE_URL`. Neon connection strings should include `sslmode=require`.
+Keep `.env` files and all provider credentials out of source control.
 
-Then run:
+Install backend dependencies, migrate the database, and start Django:
 
 ```powershell
 cd backend
@@ -66,39 +24,105 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
-python manage.py createsuperuser
 python manage.py runserver
 ```
 
-The backend defaults to a local PostgreSQL URL when `DATABASE_URL` is unset; it
-does not fall back to SQLite. The environment file is loaded from `backend/.env`.
+In another terminal, start the frontend:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/api` requests to Django at
+`http://127.0.0.1:8000`.
+
+## GitHub sign-in setup
+
+1. Create a GitHub OAuth App in GitHub **Settings → Developer settings →
+   OAuth Apps**.
+2. Set its **Authorization callback URL** to the exact value of
+   `GITHUB_REDIRECT_URI` (locally:
+   `http://localhost:8000/api/auth/github/callback/`).
+3. Add the OAuth App's client ID and secret to `backend/.env` as
+   `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+4. For production, set `GITHUB_REDIRECT_URI` to the public HTTPS backend
+   callback URL and `FRONTEND_URL` to the public HTTPS frontend origin.
+
+GitHub sign-in requests `read:user` and `user:email` permissions. The app
+requires a verified email on the GitHub account. OAuth state is validated by
+the backend; the frontend receives only a short-lived, single-use exchange
+code, then exchanges it for the app's JWT tokens. The GitHub client secret
+must remain on the backend.
+
+## Email password reset
+
+On the sign-in screen, choose **Forgot password?**, enter your account email,
+and follow the emailed reset link. Reset links are single-use and expire when
+the password changes. The request response does not reveal whether an email
+address has an account.
+
+In local development, the default email backend prints reset messages in the
+Django terminal. For real delivery, configure `EMAIL_BACKEND` as
+`django.core.mail.backends.smtp.EmailBackend`, then set `EMAIL_HOST`,
+`EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
+`EMAIL_USE_TLS`/`EMAIL_USE_SSL`, and `DEFAULT_FROM_EMAIL` in `backend/.env`.
+Use an SMTP provider's app password or API credential; never commit it.
+For Gmail, use the same address for `EMAIL_HOST_USER` and `DEFAULT_FROM_EMAIL`;
+when the latter is blank, the app uses the authenticated Gmail address.
+`FRONTEND_URL` must be the public frontend origin so reset links return to the
+right application.
 
 ## API
 
-All endpoints are under `/api/`. Send the JWT access token in
-`Authorization: Bearer <access-token>` for protected endpoints.
+Protected API requests use
+`Authorization: Bearer <access-token>`.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| POST | `/api/auth/register/` | Create an email account and return access/refresh tokens |
-| POST | `/api/auth/login/` | Log in with email and password |
-| POST | `/api/auth/refresh/` | Refresh an access token |
-| POST | `/api/auth/logout/` | Blacklist the authenticated user's refresh token |
-| GET | `/api/auth/me/` | Get the signed-in user |
-| GET, POST | `/api/lists/` | List or create the signed-in user's lists |
+| GET | `/api/auth/github/` | Start GitHub OAuth |
+| GET | `/api/auth/github/callback/` | Handle GitHub's callback |
+| POST | `/api/auth/github/exchange/` | Exchange the one-time callback code for JWTs |
+| POST | `/api/auth/register/` | Register with email and password |
+| POST | `/api/auth/login/` | Sign in with email and password |
+| POST | `/api/auth/password-reset/` | Send a password reset email when the account exists |
+| POST | `/api/auth/password-reset/confirm/` | Set a new password with the emailed UID and token |
+| POST | `/api/auth/refresh/` | Refresh access and refresh tokens |
+| POST | `/api/auth/logout/` | Revoke the authenticated user's refresh token |
+| GET | `/api/auth/me/` | Get the current user |
+| GET, POST | `/api/lists/` | List or create the current user's lists |
 | GET, PUT, PATCH, DELETE | `/api/lists/{id}/` | Read or modify an owned list |
 | GET, POST | `/api/lists/{id}/items/` | List or add items in an owned list |
 | GET, PUT, PATCH, DELETE | `/api/lists/{id}/items/{item_id}/` | Read or modify an item in an owned list |
 
-List responses include `open_items_count`. API requests require authentication
-except registration and login; list and item querysets are always scoped to the
-authenticated user.
+List and item data are stored in PostgreSQL. List responses include an
+`open_items_count`; items support completion, due dates, and ordering.
+
+## Production configuration
+
+Set `DJANGO_DEBUG=false`, a strong `DJANGO_SECRET_KEY`, the production
+`DATABASE_URL`, and appropriate comma-separated `ALLOWED_HOSTS` and
+`CORS_ALLOWED_ORIGINS`. Also configure `GITHUB_CLIENT_ID`,
+`GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`, and `FRONTEND_URL` for the
+production domains. Configure SMTP email settings for password resets. Serve
+the frontend and backend over HTTPS.
+
+For a frontend hosted separately from Django, set the frontend build variable
+`VITE_API_BASE_URL` to the backend API base URL, such as
+`https://api.example.com/api`.
 
 ## Tests and checks
 
-Run the backend tests and Django checks from `backend`:
+From `backend`, run:
 
 ```powershell
 python manage.py test
 python manage.py check
+```
+
+From `frontend`, run:
+
+```powershell
+npm run build
 ```

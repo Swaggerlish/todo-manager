@@ -1,31 +1,92 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import BrandLogo from '../components/common/BrandLogo';
 import Footer from '../components/common/Footer';
 import ThemeToggle from '../components/common/ThemeToggle';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../services/apiClient';
 
 export default function AuthPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialMode = searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
+  const requestedMode = searchParams.get('mode');
+  const initialMode = ['signup', 'reset', 'reset-confirm'].includes(requestedMode)
+    ? requestedMode
+    : 'signin';
 
   const [mode, setMode] = useState(initialMode);
+  const [resetCredentials] = useState(() => ({
+    uid: searchParams.get('uid') || '',
+    token: searchParams.get('token') || '',
+  }));
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [banner, setBanner] = useState(null); // { type: 'error' | 'info', message: string }
   const [submitting, setSubmitting] = useState(false);
+  const githubFlowHandled = useRef(false);
 
-  const { signIn, signUp, signInWithProvider } = useAuth();
+  const {
+    signIn,
+    signUp,
+    signInWithGitHubCode,
+    requestPasswordReset,
+    confirmPasswordReset,
+  } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
     const paramMode = searchParams.get('mode');
-    if (paramMode === 'signup' || paramMode === 'signin') {
+    if (['signup', 'signin', 'reset', 'reset-confirm'].includes(paramMode)) {
       setMode(paramMode);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (searchParams.get('mode') !== 'reset-confirm' || !searchParams.has('uid')) return;
+    const cleanParams = new URLSearchParams(searchParams);
+    cleanParams.delete('uid');
+    cleanParams.delete('token');
+    setSearchParams(cleanParams, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (githubFlowHandled.current) return;
+
+    const githubCode = new URLSearchParams(window.location.hash.slice(1)).get('github_code');
+    const oauthError = searchParams.get('oauth_error');
+    if (githubCode) {
+      githubFlowHandled.current = true;
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${window.location.search}`,
+      );
+      setSubmitting(true);
+      signInWithGitHubCode(githubCode)
+        .then(() => navigate('/workspace', { replace: true }))
+        .catch((error) => {
+          setBanner({ type: 'error', message: error.message || 'GitHub sign-in failed.' });
+        })
+        .finally(() => setSubmitting(false));
+    } else if (oauthError) {
+      githubFlowHandled.current = true;
+      const messages = {
+        cancelled: 'GitHub sign-in was cancelled.',
+        invalid: 'GitHub sign-in could not be verified. Please try again.',
+        not_configured: 'GitHub sign-in is not configured on the server yet.',
+        failed: 'GitHub sign-in failed. Check that your GitHub email is verified and try again.',
+      };
+      setBanner({
+        type: 'error',
+        message: messages[oauthError] || messages.failed,
+      });
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('oauth_error');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [navigate, searchParams, setSearchParams, signInWithGitHubCode]);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
@@ -40,10 +101,34 @@ export default function AuthPage() {
     try {
       if (mode === 'signin') {
         await signIn({ email, password });
-      } else {
+        navigate('/workspace', { replace: true });
+      } else if (mode === 'signup') {
         await signUp({ name, email, password });
+        navigate('/workspace', { replace: true });
+      } else if (mode === 'reset') {
+        await requestPasswordReset(email);
+        setBanner({
+          type: 'info',
+          message:
+            'If an account exists for that email, reset instructions have been sent. Check your spam folder and confirm you entered the email used to register.',
+        });
+      } else {
+        if (!resetCredentials.uid || !resetCredentials.token) {
+          throw new Error('This password reset link is invalid or expired. Request a new one.');
+        }
+        if (password !== confirmPassword) {
+          throw new Error('The passwords do not match.');
+        }
+        await confirmPasswordReset({
+          ...resetCredentials,
+          newPassword: password,
+        });
+        setPassword('');
+        setConfirmPassword('');
+        setMode('signin');
+        setSearchParams({ mode: 'signin' }, { replace: true });
+        setBanner({ type: 'info', message: 'Your password has been changed. You can sign in now.' });
       }
-      navigate('/workspace', { replace: true });
     } catch (err) {
       setBanner({ type: 'error', message: err.message || 'Authentication failed.' });
     } finally {
@@ -51,28 +136,11 @@ export default function AuthPage() {
     }
   };
 
-  const handleForgotPassword = () => {
-    const targetEmail = email.trim() || 'your account email';
-    setBanner({
-      type: 'info',
-      message: `Password reset instructions sent to ${targetEmail}. Check your inbox.`,
-    });
-  };
-
-  const handleOAuth = async (provider) => {
-    setBanner(null);
-    setSubmitting(true);
-    try {
-      await signInWithProvider(provider);
-      navigate('/workspace', { replace: true });
-    } catch (err) {
-      setBanner({ type: 'error', message: err.message });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const isSignIn = mode === 'signin';
+  const isSignUp = mode === 'signup';
+  const isResetRequest = mode === 'reset';
+  const isResetConfirm = mode === 'reset-confirm';
+  const isResetMode = isResetRequest || isResetConfirm;
 
   return (
     <div className="min-h-dvh w-full overflow-x-clip flex flex-col justify-between bg-surface dark:bg-on-background light-ambient-bg text-on-surface dark:text-surface transition-colors duration-state-change">
@@ -88,7 +156,7 @@ export default function AuthPage() {
       <main className="w-full max-w-md mx-auto px-4 sm:px-0 my-gutter-lg sm:my-gutter-xl">
         <section className="rounded-lg bg-surface-container-lowest dark:bg-[#202422] border border-outline-variant/80 dark:border-on-surface-variant p-gutter-md sm:p-gutter-lg md:p-gutter-xl card-elevated">
           {/* Segmented Mode Switcher */}
-          <div
+          {!isResetMode && <div
             className="grid grid-cols-2 gap-gutter-xs p-gutter-xs rounded-full bg-surface-container-low dark:bg-on-background mb-gutter-lg"
             role="tablist"
             aria-label="Authentication mode"
@@ -119,18 +187,49 @@ export default function AuthPage() {
             >
               Create account
             </button>
-          </div>
+          </div>}
+
+          {isResetMode && (
+            <button
+              type="button"
+              onClick={() => switchMode('signin')}
+              className="mb-gutter-lg inline-flex items-center gap-gutter-xs font-label text-label-md text-primary dark:text-on-primary-container hover:underline"
+            >
+              <span aria-hidden="true">←</span>
+              Back to sign in
+            </button>
+          )}
 
           <div className="mb-gutter-lg">
             <h1 className="font-headline text-headline-md sm:text-headline-lg text-on-surface dark:text-surface text-balance mb-gutter-xs">
-              {isSignIn ? 'Welcome back' : 'Create your account'}
+              {isResetRequest
+                ? 'Reset your password'
+                : isResetConfirm
+                  ? 'Choose a new password'
+                  : isSignIn
+                    ? 'Welcome back'
+                    : 'Create your account'}
             </h1>
             <p className="font-body text-body-md text-[#424B45] dark:text-[#BFC8C1]">
-              {isSignIn
-                ? 'Sign in to access your lists and open tasks from any device.'
-                : 'Start organizing your lists securely across desktop and mobile.'}
+              {isResetRequest
+                ? 'Enter your account email and we will send a password reset link if it matches an account.'
+                : isResetConfirm
+                  ? 'Choose a new password for your Todo Manager account.'
+                  : isSignIn
+                    ? 'Sign in to access your lists and open tasks from any device.'
+                    : 'Start organizing your lists securely across desktop and mobile.'}
             </p>
           </div>
+
+          {isSignIn && (
+            <button
+              type="button"
+              onClick={() => switchMode('reset')}
+              className="mb-gutter-md inline-flex items-center gap-gutter-xs font-label text-label-lg text-primary dark:text-on-primary-container underline underline-offset-4 hover:text-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded"
+            >
+              Forgot password?
+            </button>
+          )}
 
           {/* Validation Error / Info Banner */}
           {banner && (
@@ -150,7 +249,7 @@ export default function AuthPage() {
           )}
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" noValidate>
-            {!isSignIn && (
+            {isSignUp && (
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md text-on-surface dark:text-surface">
                   Full name (optional)
@@ -174,10 +273,9 @@ export default function AuthPage() {
               </label>
             )}
 
-            {/* Email or Username Field */}
-            <label className="flex flex-col gap-gutter-xs">
+            {!isResetConfirm && <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-on-surface dark:text-surface">
-                Email or username
+                Email
               </span>
               <div className="relative flex items-center">
                 <span
@@ -187,40 +285,30 @@ export default function AuthPage() {
                   mail
                 </span>
                 <input
-                  type="text"
+                  type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@university.edu"
                   inputMode="email"
-                  autoComplete="username"
+                  autoComplete="email"
                   required
                   className="w-full rounded bg-surface-container-lowest dark:bg-on-background border border-outline-variant dark:border-on-surface-variant pl-10 pr-gutter-md py-gutter-sm min-h-[44px] text-body-md text-on-surface dark:text-surface placeholder:text-on-surface-variant dark:placeholder:text-outline-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
                 />
               </div>
-            </label>
+            </label>}
 
-            {/* Password Field */}
-            <label className="flex flex-col gap-gutter-xs">
+            {!isResetRequest && <label className="flex flex-col gap-gutter-xs">
               <div className="flex items-center justify-between gap-gutter-sm">
                 <span className="font-label text-label-md text-on-surface dark:text-surface">
-                  Password
+                  {isResetConfirm ? 'New password' : 'Password'}
                 </span>
-                {isSignIn && (
-                  <button
-                    type="button"
-                    onClick={handleForgotPassword}
-                    className="font-label text-label-md text-primary dark:text-on-primary-container hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded"
-                  >
-                    Forgot password?
-                  </button>
-                )}
               </div>
               <div className="relative flex items-center">
                 <input
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters"
+                  placeholder={isSignIn ? 'Your password' : 'At least 8 characters'}
                   autoComplete={isSignIn ? 'current-password' : 'new-password'}
                   required
                   className="w-full rounded bg-surface-container-lowest dark:bg-on-background border border-outline-variant dark:border-on-surface-variant pl-gutter-md pr-11 py-gutter-sm min-h-[44px] text-body-md text-on-surface dark:text-surface placeholder:text-on-surface-variant dark:placeholder:text-outline-variant focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
@@ -236,10 +324,29 @@ export default function AuthPage() {
                   </span>
                 </button>
               </div>
-              <span className="font-body text-label-md text-on-surface-variant dark:text-outline-variant">
-                Your session stays active across refreshes until you log out.
-              </span>
+              {!isResetConfirm && (
+                <span className="font-body text-label-md text-on-surface-variant dark:text-outline-variant">
+                  Your session stays active across refreshes until you log out.
+                </span>
+              )}
             </label>
+            }
+
+            {isResetConfirm && (
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md text-on-surface dark:text-surface">
+                  Confirm new password
+                </span>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
+                  className="w-full rounded bg-surface-container-lowest dark:bg-on-background border border-outline-variant dark:border-on-surface-variant px-gutter-md py-gutter-sm min-h-[44px] text-body-md text-on-surface dark:text-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                />
+              </label>
+            )}
 
             {/* Submit Button */}
             <button
@@ -247,59 +354,38 @@ export default function AuthPage() {
               disabled={submitting}
               className="mt-gutter-xs w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-primary text-on-primary px-gutter-lg py-gutter-sm min-h-[44px] font-label text-label-lg hover:bg-primary-container disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change"
             >
-              <span>{isSignIn ? 'Sign in' : 'Create account'}</span>
+              <span>
+                {isSignIn
+                  ? 'Sign in'
+                  : isSignUp
+                    ? 'Create account'
+                    : isResetRequest
+                      ? 'Send reset link'
+                      : 'Change password'}
+              </span>
             </button>
           </form>
 
-          {/* OAuth Social Sign-In */}
-          <div className="my-gutter-lg flex items-center gap-gutter-sm">
+          {!isResetMode && <div className="my-gutter-lg flex items-center gap-gutter-sm">
             <div className="h-px flex-1 bg-outline-variant dark:bg-on-surface-variant" />
             <span className="font-label text-label-md text-on-surface-variant dark:text-outline-variant">
               or continue with
             </span>
             <div className="h-px flex-1 bg-outline-variant dark:bg-on-surface-variant" />
-          </div>
+          </div>}
 
-          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-gutter-sm">
-            <button
-              type="button"
-              onClick={() => handleOAuth('google')}
-              disabled={submitting}
-              className="inline-flex items-center justify-center gap-gutter-sm rounded-full bg-surface-container-lowest dark:bg-on-background text-on-surface dark:text-surface border border-outline-variant dark:border-on-surface-variant px-gutter-md py-gutter-sm min-h-[42px] font-label text-label-lg hover:bg-surface-container-low dark:hover:bg-on-surface-variant/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary transition-colors duration-state-change"
-            >
-              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                />
-              </svg>
-              <span>Google</span>
-            </button>
+          {!isResetMode && <button
+            type="button"
+            disabled={submitting}
+            onClick={() => window.location.assign(`${API_BASE_URL}/auth/github/`)}
+            className="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-[#24292f] text-white px-gutter-md py-gutter-sm min-h-[44px] font-label text-label-lg hover:bg-[#32383f] disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change"
+          >
+            <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18.92-.26 1.91-.39 2.89-.39.98 0 1.97.13 2.89.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.67.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z" />
+            </svg>
+            <span>Continue with GitHub</span>
+          </button>}
 
-            <button
-              type="button"
-              onClick={() => handleOAuth('github')}
-              disabled={submitting}
-              className="inline-flex items-center justify-center gap-gutter-sm rounded-full bg-surface-container-lowest dark:bg-on-background text-on-surface dark:text-surface border border-outline-variant dark:border-on-surface-variant px-gutter-md py-gutter-sm min-h-[42px] font-label text-label-lg hover:bg-surface-container-low dark:hover:bg-on-surface-variant/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary transition-colors duration-state-change"
-            >
-              <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18.92-.26 1.91-.39 2.89-.39.98 0 1.97.13 2.89.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.67.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z" />
-              </svg>
-              <span>GitHub</span>
-            </button>
-          </div>
         </section>
       </main>
 

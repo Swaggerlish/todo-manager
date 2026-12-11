@@ -1,10 +1,12 @@
 import os
+import warnings
+from email.utils import formataddr, parseaddr
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
-from datetime import timedelta
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
@@ -102,6 +104,9 @@ REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '5/hour',
+    },
 }
 
 SIMPLE_JWT = {
@@ -119,6 +124,49 @@ CORS_ALLOWED_ORIGINS = [
     ).split(',')
     if origin.strip()
 ]
+
+GITHUB_CLIENT_ID = os.getenv('GITHUB_CLIENT_ID', '')
+GITHUB_CLIENT_SECRET = os.getenv('GITHUB_CLIENT_SECRET', '')
+GITHUB_REDIRECT_URI = os.getenv(
+    'GITHUB_REDIRECT_URI',
+    'http://localhost:8000/api/auth/github/callback/',
+)
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
+
+EMAIL_BACKEND = os.getenv('EMAIL_BACKEND') or (
+    'django.core.mail.backends.console.EmailBackend'
+    if DEBUG
+    else 'django.core.mail.backends.smtp.EmailBackend'
+)
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').lower() in {'1', 'true', 'yes'}
+EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'false').lower() in {'1', 'true', 'yes'}
+EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', '10'))
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '')
+if (
+    EMAIL_BACKEND == 'django.core.mail.backends.smtp.EmailBackend'
+    and EMAIL_HOST.casefold() == 'smtp.gmail.com'
+    and EMAIL_HOST_USER
+):
+    sender_name, sender_address = parseaddr(DEFAULT_FROM_EMAIL)
+    if sender_address.casefold() != EMAIL_HOST_USER.strip().casefold():
+        warnings.warn(
+            'DEFAULT_FROM_EMAIL does not match the Gmail SMTP user; using the '
+            'authenticated Gmail address for outgoing email.',
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        DEFAULT_FROM_EMAIL = formataddr(
+            (sender_name or 'Todo Manager', EMAIL_HOST_USER.strip())
+        )
+DEFAULT_FROM_EMAIL = (
+    DEFAULT_FROM_EMAIL
+    or EMAIL_HOST_USER
+    or 'Todo Manager <no-reply@example.com>'
+)
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'

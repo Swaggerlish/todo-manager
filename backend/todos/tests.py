@@ -66,3 +66,14 @@ class TodoApiTests(APITestCase):
         response = self.client.get('/api/lists/')
 
         self.assertEqual(response.data[0]['open_items_count'], 1)
+
+    def test_item_due_date_and_order_are_persisted_by_the_api(self):
+        response = self.client.post(
+            f'/api/lists/{self.todo_list.pk}/items/',
+            {'text': 'Book tickets', 'due_date': '2026-12-20'},
+            format='json',
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data['due_date'], '2026-12-20')
+        self.assertEqual(response.data['position'], 0)

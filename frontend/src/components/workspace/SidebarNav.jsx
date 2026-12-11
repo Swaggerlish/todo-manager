@@ -26,7 +26,8 @@ export default function SidebarNav({
     e.preventDefault();
     const trimmed = newListName.trim();
     if (!trimmed) return;
-    await onCreateList(trimmed);
+    const created = await onCreateList(trimmed);
+    if (created === false) return;
     setNewListName('');
     setShowNewForm(false);
     onCloseDrawer?.();

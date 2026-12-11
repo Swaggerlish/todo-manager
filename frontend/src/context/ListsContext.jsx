@@ -10,6 +10,8 @@ export function ListsProvider({ children }) {
   const [activeListId, setActiveListId] = useState(null);
   const [filter, setFilter] = useState('all');
   const [toastMessage, setToastMessage] = useState(null);
+  const [isLoading, setIsLoading] = useState(Boolean(user));
+  const [loadError, setLoadError] = useState(null);
 
   const showToast = useCallback((text, variant = 'success') => {
     setToastMessage({ id: Date.now(), text, variant });
@@ -19,117 +21,140 @@ export function ListsProvider({ children }) {
     setToastMessage(null);
   }, []);
 
-  useEffect(() => {
+  const reloadLists = useCallback(async () => {
     if (!user) {
       setLists([]);
       setActiveListId(null);
-      return;
+      setIsLoading(false);
+      setLoadError(null);
+      return [];
     }
 
-    let cancelled = false;
-    listsService.fetchLists(user).then((loaded) => {
-      if (cancelled) return;
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const loaded = await listsService.fetchLists();
       setLists(loaded);
-      setActiveListId((prev) =>
-        prev && loaded.some((l) => l.id === prev) ? prev : loaded[0]?.id || null
+      setActiveListId((previous) =>
+        previous && loaded.some((list) => list.id === previous)
+          ? previous
+          : loaded[0]?.id || null,
       );
-    });
-
-    return () => {
-      cancelled = true;
-    };
+      return loaded;
+    } catch (error) {
+      setLists([]);
+      setActiveListId(null);
+      setLoadError(error.message);
+      return false;
+    } finally {
+      setIsLoading(false);
+    }
   }, [user]);
 
-  const activeList = lists.find((l) => l.id === activeListId) || lists[0] || null;
+  useEffect(() => {
+    reloadLists();
+  }, [reloadLists]);
+
+  useEffect(() => {
+    const refreshVisibleLists = () => {
+      if (document.visibilityState === 'visible') reloadLists();
+    };
+    window.addEventListener('focus', refreshVisibleLists);
+    return () => window.removeEventListener('focus', refreshVisibleLists);
+  }, [reloadLists]);
+
+  const activeList = lists.find((list) => list.id === activeListId) || lists[0] || null;
+
+  const applyMutation = async (operation) => {
+    try {
+      const updated = await operation();
+      setLists(updated);
+      return updated;
+    } catch (error) {
+      showToast(error.message, 'error');
+      return false;
+    }
+  };
 
   const createList = async (name) => {
-    if (!user) return null;
-    const { lists: updated, created } = await listsService.createList(user, name);
-    setLists(updated);
-    setActiveListId(created.id);
-    setFilter('all');
-    showToast(`Created "${created.name}"`);
-    return created;
+    if (!user) return false;
+    try {
+      const result = await listsService.createList(name);
+      setLists(result.lists);
+      setActiveListId(result.created.id);
+      setFilter('all');
+      showToast(`Created "${result.created.name}"`);
+      return result.created;
+    } catch (error) {
+      showToast(error.message, 'error');
+      return false;
+    }
   };
 
   const renameList = async (listId, name) => {
-    if (!user) return;
-    const updated = await listsService.renameList(user, listId, name);
-    setLists(updated);
+    if (!user) return false;
+    const updated = await applyMutation(() => listsService.renameList(listId, name));
+    if (updated === false) return false;
     showToast('List renamed');
+    return true;
   };
 
   const deleteList = async (listId) => {
-    if (!user) return;
-    const target = lists.find((l) => l.id === listId);
-    const updated = await listsService.deleteList(user, listId);
-    setLists(updated);
-    if (activeListId === listId) {
-      setActiveListId(updated[0]?.id || null);
-    }
-    if (target) {
-      showToast(`Deleted "${target.name}"`);
-    }
+    if (!user) return false;
+    const target = lists.find((list) => list.id === listId);
+    const updated = await applyMutation(() => listsService.deleteList(listId));
+    if (updated === false) return false;
+    if (activeListId === listId) setActiveListId(updated[0]?.id || null);
+    if (target) showToast(`Deleted "${target.name}"`);
+    return true;
   };
 
   const addItem = async (listId, payload) => {
-    if (!user) return;
-    const updated = await listsService.addItem(user, listId, payload);
-    setLists(updated);
+    if (!user) return false;
+    const updated = await applyMutation(() => listsService.addItem(listId, payload));
+    return updated !== false;
   };
 
   const toggleItem = async (listId, itemId) => {
-    if (!user) return;
-    const list = lists.find((l) => l.id === listId);
-    const item = list?.items.find((i) => i.id === itemId);
-    if (!item) return;
-    const updated = await listsService.updateItem(user, listId, itemId, { done: !item.done });
-    setLists(updated);
+    if (!user) return false;
+    const item = lists
+      .find((list) => list.id === listId)
+      ?.items.find((entry) => entry.id === itemId);
+    if (!item) return false;
+    const updated = await applyMutation(() =>
+      listsService.updateItem(listId, itemId, { done: !item.done }),
+    );
+    return updated !== false;
   };
 
   const editItem = async (listId, itemId, patch) => {
-    if (!user) return;
-    const updated = await listsService.updateItem(user, listId, itemId, patch);
-    setLists(updated);
+    if (!user) return false;
+    const updated = await applyMutation(() =>
+      listsService.updateItem(listId, itemId, patch),
+    );
+    return updated !== false;
   };
 
   const deleteItem = async (listId, itemId) => {
-    if (!user) return;
-    const updated = await listsService.deleteItem(user, listId, itemId);
-    setLists(updated);
+    if (!user) return false;
+    const updated = await applyMutation(() => listsService.deleteItem(listId, itemId));
+    return updated !== false;
   };
 
   const clearCompleted = async (listId) => {
-    if (!user) return;
-    const updated = await listsService.clearCompleted(user, listId);
-    setLists(updated);
+    if (!user) return false;
+    const updated = await applyMutation(() => listsService.clearCompleted(listId));
+    if (updated === false) return false;
     showToast('Cleared completed items');
+    return true;
   };
 
   const reorderOpenItems = async (listId, orderedOpenIds) => {
-    if (!user) return;
-    const updated = await listsService.reorderOpenItems(user, listId, orderedOpenIds);
-    setLists(updated);
-  };
-
-  const inviteCollaborator = async (listId, payload) => {
-    if (!user) return;
-    const updated = await listsService.inviteCollaborator(user, listId, payload);
-    setLists(updated);
-    showToast(`Invited ${payload.email.trim()}`);
-  };
-
-  const updateCollaboratorRole = async (listId, collaboratorId, role) => {
-    if (!user) return;
-    const updated = await listsService.updateCollaboratorRole(user, listId, collaboratorId, role);
-    setLists(updated);
-  };
-
-  const removeCollaborator = async (listId, collaboratorId) => {
-    if (!user) return;
-    const updated = await listsService.removeCollaborator(user, listId, collaboratorId);
-    setLists(updated);
-    showToast('Removed collaborator');
+    if (!user) return false;
+    const updated = await applyMutation(() =>
+      listsService.reorderOpenItems(listId, orderedOpenIds),
+    );
+    return updated !== false;
   };
 
   return (
@@ -150,9 +175,9 @@ export function ListsProvider({ children }) {
         deleteItem,
         clearCompleted,
         reorderOpenItems,
-        inviteCollaborator,
-        updateCollaboratorRole,
-        removeCollaborator,
+        reloadLists,
+        isLoading,
+        loadError,
         toastMessage,
         dismissToast,
       }}

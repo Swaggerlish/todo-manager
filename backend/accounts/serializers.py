@@ -13,6 +13,12 @@ User = get_user_model()
 
 class RegisterSerializer(serializers.ModelSerializer):
     email = serializers.EmailField()
+    name = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=150,
+        write_only=True,
+    )
     password = serializers.CharField(
         write_only=True,
         trim_whitespace=False,
@@ -21,7 +27,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ('id', 'email', 'password')
+        fields = ('id', 'email', 'password', 'name')
         read_only_fields = ('id',)
 
     def validate_email(self, value):
@@ -40,10 +46,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
+        name = validated_data.pop('name', '').strip()
         return User.objects.create_user(
             username=uuid.uuid4().hex,
             email=validated_data['email'],
             password=validated_data['password'],
+            first_name=name,
         )
 
 
@@ -65,7 +73,11 @@ class EmailLoginSerializer(serializers.Serializer):
         return {
             'refresh': str(refresh),
             'access': str(refresh.access_token),
-            'user': {'id': user.pk, 'email': user.email},
+            'user': {
+                'id': user.pk,
+                'email': user.email,
+                'name': get_user_display_name(user),
+            },
         }
 
 
@@ -80,3 +92,25 @@ class LogoutSerializer(serializers.Serializer):
             refresh.blacklist()
         except TokenError as exc:
             raise ValidationError({'refresh': 'Invalid refresh token.'}) from exc
+
+
+class GitHubCodeExchangeSerializer(serializers.Serializer):
+    code = serializers.CharField(trim_whitespace=True, max_length=128)
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+        min_length=8,
+    )
+
+
+def get_user_display_name(user):
+    return user.first_name or user.email.split('@', 1)[0]

@@ -1,99 +1,112 @@
-import { DEFAULT_USER, KEYS, getInitials, readJson, removeKey, writeJson } from './storage';
-
-function getUsers() {
-  const users = readJson(KEYS.USERS, null);
-  if (Array.isArray(users) && users.length > 0) {
-    return users;
-  }
-  const seeded = [DEFAULT_USER];
-  writeJson(KEYS.USERS, seeded);
-  return seeded;
-}
+import { KEYS, getInitials, readJson, removeKey, writeJson } from './storage';
+import { apiRequest } from './apiClient';
 
 function sanitizeUser(user) {
+  const name = user.name || user.email.split('@', 1)[0];
   return {
     id: user.id,
-    name: user.name,
+    name,
     email: user.email,
-    initials: getInitials(user.name),
+    initials: getInitials(name),
   };
+}
+
+function saveSession(response) {
+  if (!response.access || !response.refresh) {
+    throw new Error('The API did not return authentication tokens.');
+  }
+  const user = sanitizeUser(response.user || response);
+  writeJson(KEYS.TOKENS, { access: response.access, refresh: response.refresh });
+  writeJson(KEYS.SESSION, user);
+  const savedTokens = readJson(KEYS.TOKENS, null);
+  const savedUser = readJson(KEYS.SESSION, null);
+  if (
+    savedTokens?.access !== response.access ||
+    savedTokens?.refresh !== response.refresh ||
+    savedUser?.id !== user.id
+  ) {
+    removeKey(KEYS.TOKENS);
+    removeKey(KEYS.SESSION);
+    throw new Error('Could not save your session in this browser.');
+  }
+  return user;
 }
 
 export const authService = {
   getSession() {
-    return readJson(KEYS.SESSION, null);
+    const user = readJson(KEYS.SESSION, null);
+    const tokens = readJson(KEYS.TOKENS, null);
+    if (!user || !tokens?.access || !tokens?.refresh) {
+      removeKey(KEYS.SESSION);
+      removeKey(KEYS.TOKENS);
+      return null;
+    }
+    return user;
   },
 
   async signIn({ email, password }) {
-    const identifier = email.trim().toLowerCase();
-    if (!identifier || !password.trim()) {
-      throw new Error('Please enter both your email or username and password.');
+    if (!email.trim() || !password) {
+      throw new Error('Please enter your email and password.');
     }
-
-    const users = getUsers();
-    const match = users.find((u) => u.email.toLowerCase() === identifier);
-    if (!match || match.password !== password) {
-      throw new Error('Incorrect credentials. Please check your email/username and password.');
-    }
-
-    const sessionUser = sanitizeUser(match);
-    writeJson(KEYS.SESSION, sessionUser);
-    return sessionUser;
+    const response = await apiRequest('/auth/login/', {
+      method: 'POST',
+      body: { email: email.trim().toLowerCase(), password },
+      authenticated: false,
+    });
+    return saveSession(response);
   },
 
   async signUp({ name, email, password }) {
-    const trimmedName = (name || '').trim();
-    const identifier = email.trim().toLowerCase();
-
-    if (!identifier || !password.trim()) {
-      throw new Error('Please enter both an email or username and a password.');
+    if (!email.trim() || !password) {
+      throw new Error('Please enter your email and password.');
     }
-
-    if (identifier.length < 3) {
-      throw new Error('Email or username must be at least 3 characters.');
-    }
-
-    if (password.length < 8) {
-      throw new Error('Password must be at least 8 characters long.');
-    }
-
-    const users = getUsers();
-    if (users.some((u) => u.email.toLowerCase() === identifier)) {
-      throw new Error('An account with this email or username already exists. Try signing in instead.');
-    }
-
-    const inferredName =
-      trimmedName ||
-      identifier
-        .split('@')[0]
-        .replace(/[._-]+/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-
-    const newUser = {
-      id: `user-${Date.now()}`,
-      name: inferredName,
-      email: identifier,
-      password,
-    };
-
-    writeJson(KEYS.USERS, [...users, newUser]);
-    const sessionUser = sanitizeUser(newUser);
-    writeJson(KEYS.SESSION, sessionUser);
-    return sessionUser;
+    const response = await apiRequest('/auth/register/', {
+      method: 'POST',
+      body: { name: name.trim(), email: email.trim().toLowerCase(), password },
+      authenticated: false,
+    });
+    return saveSession(response);
   },
 
-  async signInWithProvider(provider) {
-    const users = getUsers();
-    const fallback = users[0] || DEFAULT_USER;
-    const sessionUser = sanitizeUser({
-      ...fallback,
-      name: provider === 'github' ? 'Sami Amegavi' : fallback.name,
+  async signInWithGitHubCode(code) {
+    const response = await apiRequest('/auth/github/exchange/', {
+      method: 'POST',
+      body: { code },
+      authenticated: false,
     });
-    writeJson(KEYS.SESSION, sessionUser);
-    return sessionUser;
+    return saveSession(response);
+  },
+
+  async requestPasswordReset(email) {
+    return apiRequest('/auth/password-reset/', {
+      method: 'POST',
+      body: { email: email.trim().toLowerCase() },
+      authenticated: false,
+    });
+  },
+
+  async confirmPasswordReset({ uid, token, newPassword }) {
+    return apiRequest('/auth/password-reset/confirm/', {
+      method: 'POST',
+      body: { uid, token, new_password: newPassword },
+      authenticated: false,
+    });
   },
 
   async signOut() {
-    removeKey(KEYS.SESSION);
+    const tokens = readJson(KEYS.TOKENS, null);
+    try {
+      if (tokens?.refresh) {
+        await apiRequest('/auth/me/');
+        const currentTokens = readJson(KEYS.TOKENS, tokens);
+        await apiRequest('/auth/logout/', {
+          method: 'POST',
+          body: { refresh: currentTokens.refresh },
+        });
+      }
+    } finally {
+      removeKey(KEYS.TOKENS);
+      removeKey(KEYS.SESSION);
+    }
   },
 };

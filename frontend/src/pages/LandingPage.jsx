@@ -116,13 +116,13 @@ export default function LandingPage() {
             <h1 className="font-display text-display-lg-mobile md:text-display-lg text-on-surface dark:text-surface text-balance max-w-2xl">
               Keep your lists clear, your deadlines visible,{' '}
               <span className="text-primary dark:text-on-primary-container">
-                and your team in sync.
+                and your plans in sync.
               </span>
             </h1>
 
             <p className="font-body text-body-lg text-[#38423C] dark:text-[#C5CEC7] text-pretty max-w-xl pl-4 border-l-2 border-primary/35 dark:border-on-primary-container/40">
-              Organize personal tasks and shared project checklists in one calm, focused
-              workspace—with due dates, drag-and-drop ordering, status filters, and dark mode.
+              Organize personal to-do lists in one calm, focused workspace—with due dates,
+              drag-and-drop ordering, status filters, and dark mode.
             </p>
 
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-gutter-sm">
@@ -201,23 +201,22 @@ export default function LandingPage() {
                 Due dates &amp; filters
               </h3>
               <p className="font-body text-body-md text-[#424B45] dark:text-[#BFC8C1]">
-                Spot overdue tasks immediately, reorder open items by drag and drop, and filter by
-                status.
+                Spot overdue tasks, reorder open items by drag and drop, and filter by status.
               </p>
             </article>
 
             <article className="rounded-lg bg-surface-container-lowest dark:bg-[#202422] border border-outline-variant/80 dark:border-on-surface-variant p-gutter-lg card-elevated flex flex-col gap-gutter-sm hover:border-primary/40 dark:hover:border-on-primary-container/40 hover:-translate-y-0.5 transition-all duration-state-change">
               <div className="w-10 h-10 rounded-md bg-primary/10 dark:bg-primary-container/40 border border-primary/15 dark:border-transparent text-primary dark:text-on-primary-container flex items-center justify-center">
                 <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                  group
+                  lock
                 </span>
               </div>
               <h3 className="font-title text-title-lg text-on-surface dark:text-surface mt-1">
-                Share with teammates
+                Private to your account
               </h3>
               <p className="font-body text-body-md text-[#424B45] dark:text-[#BFC8C1]">
-                Invite collaborators by email with edit or view access while keeping private lists
-                isolated.
+                Your lists stay connected to your account and are only visible to you when you sign
+                in.
               </p>
             </article>
           </div>

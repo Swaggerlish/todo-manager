@@ -13,7 +13,17 @@ class TodoListSerializer(serializers.ModelSerializer):
 
 
 class TodoItemSerializer(serializers.ModelSerializer):
+    due_date = serializers.DateField(required=False, allow_null=True)
+
     class Meta:
         model = TodoItem
-        fields = ('id', 'text', 'is_completed', 'created_at', 'updated_at')
+        fields = (
+            'id',
+            'text',
+            'is_completed',
+            'due_date',
+            'position',
+            'created_at',
+            'updated_at',
+        )
         read_only_fields = ('id', 'created_at', 'updated_at')
