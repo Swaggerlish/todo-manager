@@ -1,33 +1,69 @@
 # To-Do Manager
 
-A responsive to-do application with a React frontend, Django REST API, JWT
-authentication, and PostgreSQL storage. Each account can only access its own
-lists and items.
+A responsive to-do list application where users can sign up, manage personal
+lists and items, and access their data across devices.
 
-## Requirements
+## What is included
 
-- Python 3.12+
+- Email and password registration, sign-in, and sign-out.
+- JWT-based API authentication and persistent sessions.
+- GitHub OAuth sign-in.
+- Password reset by email.
+- User-owned lists with create, rename, and delete operations.
+- List items with create, edit, delete, completion toggles, due dates, and
+  ordering.
+- Open-item counts and user-scoped API access to prevent cross-account data
+  access.
+
+## Stack and hosting
+
+| Area | Technology |
+| --- | --- |
+| Frontend | React, Vite, React Router, Bootstrap |
+| Backend API | Python, Django, Django REST Framework |
+| Authentication | Simple JWT; GitHub OAuth; Django password-reset tokens |
+| Database | PostgreSQL hosted by Neon |
+| Backend hosting | Render |
+| Frontend hosting | Vercel |
+
+The frontend is a separate Vercel deployment and calls the Django API hosted
+on Render. Neon stores the persistent user, list, and item data.
+
+## Run locally
+
+### Prerequisites
+
+- Python 3.12 or later
 - Node.js and npm
-- PostgreSQL (Neon is supported)
+- A PostgreSQL database (the Neon database can be used)
 
-## Local setup
+### Backend
 
-Copy `backend/.env.example` to `backend/.env`, then set `DJANGO_SECRET_KEY` and
-`DATABASE_URL`. Neon connection strings should include `sslmode=require`.
-Keep `.env` files and all provider credentials out of source control.
+From the repository root, create a local environment file from the safe
+template:
 
-Install backend dependencies, migrate the database, and start Django:
+```powershell
+Copy-Item backend\.env.example backend\.env
+```
+
+Set the required values in `backend/.env`. At minimum, configure
+`DJANGO_SECRET_KEY` and `DATABASE_URL`. For Neon, use the connection string
+with `sslmode=require`. Keep the real `.env` file and credentials out of Git.
+
+Install dependencies, apply migrations, and start Django:
 
 ```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python manage.py migrate
 python manage.py runserver
 ```
 
-In another terminal, start the frontend:
+### Frontend
+
+In a second terminal, from the repository root:
 
 ```powershell
 cd frontend
@@ -35,49 +71,80 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` requests to Django at
-`http://127.0.0.1:8000`.
+Open `http://localhost:5173`. During local development, Vite proxies `/api`
+requests to Django at `http://127.0.0.1:8000`.
 
-## GitHub sign-in setup
+## Deployment
+
+### Render backend
+
+Configure the Render web service to use `backend` as its root directory:
+
+- Build command: `pip install -r requirements.txt`
+- Start command: `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT`
+
+Add the backend settings as Render environment variables; do not put production
+secrets in the repository. Set `DJANGO_DEBUG=false`, a strong
+`DJANGO_SECRET_KEY`, the Neon `DATABASE_URL`, `ALLOWED_HOSTS` to the Render
+hostname, and `CORS_ALLOWED_ORIGINS` and `FRONTEND_URL` to the Vercel site
+origin. Also configure GitHub OAuth and SMTP values if those features are
+enabled. Apply database migrations during deployment before relying on the
+service.
+
+### Vercel frontend
+
+Configure the Vercel project to use `frontend` as its root directory:
+
+- Build command: `npm run build`
+- Output directory: `dist`
+- Environment variable: `VITE_API_BASE_URL`, set to the Render API base URL,
+  for example `https://your-service.onrender.com/api`
+
+The Vercel rewrite configuration serves the React application for client-side
+routes. Use HTTPS for the public frontend and backend URLs.
+
+### Neon database
+
+Set `DATABASE_URL` in Render to the Neon PostgreSQL connection string and keep
+`sslmode=require`. Never expose this connection string in frontend variables;
+the browser must communicate with the backend, not directly with the database.
+
+## Authentication configuration
+
+### GitHub sign-in
 
 1. Create a GitHub OAuth App in GitHub **Settings → Developer settings →
    OAuth Apps**.
-2. Set its **Authorization callback URL** to the exact value of
-   `GITHUB_REDIRECT_URI` (locally:
-   `http://localhost:8000/api/auth/github/callback/`).
-3. Add the OAuth App's client ID and secret to `backend/.env` as
-   `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
-4. For production, set `GITHUB_REDIRECT_URI` to the public HTTPS backend
-   callback URL and `FRONTEND_URL` to the public HTTPS frontend origin.
+2. Set the authorization callback URL to the backend callback endpoint:
+   `/api/auth/github/callback/`.
+3. Configure `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and
+   `GITHUB_REDIRECT_URI` in the backend environment.
+4. Configure `FRONTEND_URL` to the frontend origin.
 
-GitHub sign-in requests `read:user` and `user:email` permissions. The app
-requires a verified email on the GitHub account. OAuth state is validated by
-the backend; the frontend receives only a short-lived, single-use exchange
-code, then exchanges it for the app's JWT tokens. The GitHub client secret
-must remain on the backend.
+The app requests `read:user` and `user:email` permissions and requires a
+verified GitHub email. OAuth state is validated by the backend. The frontend
+receives a short-lived, single-use exchange code; the GitHub client secret
+remains on the backend.
 
-## Email password reset
+### Email password reset
 
-On the sign-in screen, choose **Forgot password?**, enter your account email,
-and follow the emailed reset link. Reset links are single-use and expire when
-the password changes. The request response does not reveal whether an email
-address has an account.
+Choose **Forgot password?** on the sign-in page and enter the registered email
+address. Reset links are single-use and expire when the password changes. The
+request response intentionally does not reveal whether an address has an
+account.
 
-In local development, the default email backend prints reset messages in the
-Django terminal. For real delivery, configure `EMAIL_BACKEND` as
-`django.core.mail.backends.smtp.EmailBackend`, then set `EMAIL_HOST`,
-`EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
-`EMAIL_USE_TLS`/`EMAIL_USE_SSL`, and `DEFAULT_FROM_EMAIL` in `backend/.env`.
-Use an SMTP provider's app password or API credential; never commit it.
-For Gmail, use the same address for `EMAIL_HOST_USER` and `DEFAULT_FROM_EMAIL`;
-when the latter is blank, the app uses the authenticated Gmail address.
-`FRONTEND_URL` must be the public frontend origin so reset links return to the
-right application.
+In local development, reset emails are printed in the Django terminal by
+default. For real delivery, configure `EMAIL_BACKEND` as
+`django.core.mail.backends.smtp.EmailBackend`, plus `EMAIL_HOST`, `EMAIL_PORT`,
+`EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, and the TLS/SSL options. For Gmail,
+use an app password and make `DEFAULT_FROM_EMAIL` match the authenticated
+account (or leave it blank to use that account automatically). Set
+`FRONTEND_URL` to the public frontend origin so reset links point to the
+correct application.
 
-## API
+## API overview
 
-Protected API requests use
-`Authorization: Bearer <access-token>`.
+Protected API requests use `Authorization: Bearer <access-token>`.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -86,8 +153,8 @@ Protected API requests use
 | POST | `/api/auth/github/exchange/` | Exchange the one-time callback code for JWTs |
 | POST | `/api/auth/register/` | Register with email and password |
 | POST | `/api/auth/login/` | Sign in with email and password |
-| POST | `/api/auth/password-reset/` | Send a password reset email when the account exists |
-| POST | `/api/auth/password-reset/confirm/` | Set a new password with the emailed UID and token |
+| POST | `/api/auth/password-reset/` | Request a password reset email |
+| POST | `/api/auth/password-reset/confirm/` | Set a new password using the emailed token |
 | POST | `/api/auth/refresh/` | Refresh access and refresh tokens |
 | POST | `/api/auth/logout/` | Revoke the authenticated user's refresh token |
 | GET | `/api/auth/me/` | Get the current user |
@@ -96,29 +163,36 @@ Protected API requests use
 | GET, POST | `/api/lists/{id}/items/` | List or add items in an owned list |
 | GET, PUT, PATCH, DELETE | `/api/lists/{id}/items/{item_id}/` | Read or modify an item in an owned list |
 
-List and item data are stored in PostgreSQL. List responses include an
-`open_items_count`; items support completion, due dates, and ordering.
+List responses include an `open_items_count`. Items support completion, due
+dates, and ordering. The backend scopes list and item access to the
+authenticated user.
 
-## Production configuration
+## Security and credentials
 
-Set `DJANGO_DEBUG=false`, a strong `DJANGO_SECRET_KEY`, the production
-`DATABASE_URL`, and appropriate comma-separated `ALLOWED_HOSTS` and
-`CORS_ALLOWED_ORIGINS`. Also configure `GITHUB_CLIENT_ID`,
-`GITHUB_CLIENT_SECRET`, `GITHUB_REDIRECT_URI`, and `FRONTEND_URL` for the
-production domains. Configure SMTP email settings for password resets. Serve
-the frontend and backend over HTTPS.
+An environment file was accidentally added to Git during development. Adding
+`.env` to `.gitignore` later did not automatically stop Git from tracking an
+already tracked file. The affected credentials have since been rotated, so
+the exposed values should no longer grant access.
 
-For a frontend hosted separately from Django, set the frontend build variable
-`VITE_API_BASE_URL` to the backend API base URL, such as
-`https://api.example.com/api`.
+The `.env` file has been removed from the current local Git index and is
+covered by `.gitignore`; `backend/.env.example` is the safe, credential-free
+template. The removal is staged locally and must be committed and pushed for
+the current GitHub branch to reflect it. If an older commit was pushed, it may
+still contain the old file in Git history. Credential rotation invalidates
+those old values but does not erase historical content; clean the history if
+the repository's security policy requires it. Never reuse the old values or
+commit real `.env` files.
 
 ## Tests and checks
+
+Use a disposable test database; do not run the Django test suite against a
+production Neon database.
 
 From `backend`, run:
 
 ```powershell
-python manage.py test
 python manage.py check
+python manage.py test
 ```
 
 From `frontend`, run:
