@@ -3,6 +3,14 @@
 A responsive to-do list application where users can sign up, manage personal
 lists and items, and access their data across devices.
 
+## Test Account Details
+email: abbey@gmail.com
+password: test12345
+
+## Demo
+
+[Watch the project demo](https://drive.google.com/file/d/1wQ_KbufKAMV4PO6WV-3nSE1YOp7N4zba/view?usp=sharing).
+
 ## What is included
 
 - Email and password registration, sign-in, and sign-out.
