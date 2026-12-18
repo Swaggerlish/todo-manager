@@ -23,6 +23,21 @@ password: test12345
 - Open-item counts and user-scoped API access to prevent cross-account data
   access.
 
+## Implementation reference map
+
+| Area | Relevant implementation |
+| --- | --- |
+| Frontend routing and protected pages | [frontend/src/App.jsx](frontend/src/App.jsx), [frontend/src/pages/AuthPage.jsx](frontend/src/pages/AuthPage.jsx), [frontend/src/pages/WorkspacePage.jsx](frontend/src/pages/WorkspacePage.jsx) |
+| Frontend authentication state | [frontend/src/context/AuthContext.jsx](frontend/src/context/AuthContext.jsx), [frontend/src/services/authService.js](frontend/src/services/authService.js), [frontend/src/services/storage.js](frontend/src/services/storage.js) |
+| Frontend list and item state | [frontend/src/context/ListsContext.jsx](frontend/src/context/ListsContext.jsx), [frontend/src/services/listsService.js](frontend/src/services/listsService.js) |
+| API client and JWT refresh | [frontend/src/services/apiClient.js](frontend/src/services/apiClient.js) |
+| Backend route registration | [backend/config/urls.py](backend/config/urls.py), [backend/accounts/urls.py](backend/accounts/urls.py), [backend/todos/urls.py](backend/todos/urls.py) |
+| Authentication and password reset | [backend/accounts/views.py](backend/accounts/views.py), [backend/accounts/serializers.py](backend/accounts/serializers.py), [backend/accounts/models.py](backend/accounts/models.py) |
+| Lists and items | [backend/todos/views.py](backend/todos/views.py), [backend/todos/serializers.py](backend/todos/serializers.py), [backend/todos/models.py](backend/todos/models.py) |
+| Django, database, CORS, JWT, OAuth, and email configuration | [backend/config/settings.py](backend/config/settings.py), [backend/.env.example](backend/.env.example) |
+| Backend tests | [backend/accounts/tests.py](backend/accounts/tests.py), [backend/todos/tests.py](backend/todos/tests.py) |
+| Frontend build and Vercel configuration | [frontend/package.json](frontend/package.json), [frontend/vite.config.js](frontend/vite.config.js), [frontend/vercel.json](frontend/vercel.json) |
+
 ## Stack and hosting
 
 | Area | Technology |
@@ -35,7 +50,9 @@ password: test12345
 | Frontend hosting | Vercel |
 
 The frontend is a separate Vercel deployment and calls the Django API hosted
-on Render. Neon stores the persistent user, list, and item data.
+on Render. Neon stores the persistent user, list, and item data. The frontend
+API entry points are in [frontend/src/services/apiClient.js](frontend/src/services/apiClient.js),
+and backend settings are in [backend/config/settings.py](backend/config/settings.py).
 
 ## Run locally
 
@@ -134,6 +151,12 @@ verified GitHub email. OAuth state is validated by the backend. The frontend
 receives a short-lived, single-use exchange code; the GitHub client secret
 remains on the backend.
 
+The OAuth flow is implemented in
+[backend/accounts/views.py](backend/accounts/views.py), with endpoint
+registration in [backend/accounts/urls.py](backend/accounts/urls.py) and
+frontend exchange handling in
+[frontend/src/services/authService.js](frontend/src/services/authService.js).
+
 ### Email password reset
 
 Choose **Forgot password?** on the sign-in page and enter the registered email
@@ -149,6 +172,12 @@ use an app password and make `DEFAULT_FROM_EMAIL` match the authenticated
 account (or leave it blank to use that account automatically). Set
 `FRONTEND_URL` to the public frontend origin so reset links point to the
 correct application.
+
+Password reset request and confirmation behavior is implemented in
+[backend/accounts/views.py](backend/accounts/views.py), backed by
+[backend/accounts/serializers.py](backend/accounts/serializers.py). The
+frontend reset flow is in
+[frontend/src/pages/AuthPage.jsx](frontend/src/pages/AuthPage.jsx).
 
 ## API overview
 
@@ -173,7 +202,11 @@ Protected API requests use `Authorization: Bearer <access-token>`.
 
 List responses include an `open_items_count`. Items support completion, due
 dates, and ordering. The backend scopes list and item access to the
-authenticated user.
+authenticated user. Authentication routes are registered in
+[backend/accounts/urls.py](backend/accounts/urls.py) and handled in
+[backend/accounts/views.py](backend/accounts/views.py); list and item routes
+are registered in [backend/todos/urls.py](backend/todos/urls.py) and implemented
+in [backend/todos/views.py](backend/todos/views.py).
 
 ## Security and credentials
 
@@ -183,8 +216,8 @@ already tracked file. The affected credentials have since been rotated, so
 the exposed values should no longer grant access.
 
 The `.env` file has been removed from the current local Git index and is
-covered by `.gitignore`; `backend/.env.example` is the safe, credential-free
-template. The removal is staged locally and must be committed and pushed for
+covered by [`.gitignore`](.gitignore); [backend/.env.example](backend/.env.example)
+is the safe, credential-free template. The removal is staged locally and must be committed and pushed for
 the current GitHub branch to reflect it. If an older commit was pushed, it may
 still contain the old file in Git history. Credential rotation invalidates
 those old values but does not erase historical content; clean the history if
